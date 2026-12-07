@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Scorpion Cursor - Procedural IK Creature</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* To'liq qora ekran va silliq kursor ko'rinishi */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+        /* Minimalist boshqaruv paneli animatsiyasi */
+        .control-panel {
+            backdrop-filter: blur(8px);
+            background: rgba(18, 18, 22, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        .btn-toggle {
+            transition: all 0.2s ease;
+        }
+        .btn-toggle:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Asosiy Canvas -->
+    <canvas id="canvas"></canvas>
+
+    <!-- Yuqori chap burchakda kichik ko'rsatma -->
+    <div id="hint" class="fixed top-5 left-6 pointer-events-none text-white/40 text-xs tracking-widest uppercase transition-opacity duration-1000">
+        Sichqonchani harakatlantiring
+    </div>
+
+    <!-- Minimalist boshqaruv paneli (o'ng pastki burchak) -->
+    <div class="fixed bottom-5 right-5 z-10 flex flex-col items-end gap-2">
+        <div id="controlsBox" class="control-panel rounded-2xl p-3.5 text-white/80 text-xs flex flex-col gap-3 shadow-2xl hidden">
+            <div class="flex items-center justify-between gap-6 border-b border-white/10 pb-2">
+                <span class="font-semibold tracking-wider text-white/90 uppercase text-[11px]">Sozlamalar</span>
+                <button id="closeControls" class="text-white/40 hover:text-white text-sm leading-none">&times;</button>
+            </div>
+            
+            <!-- Oyoqlar sonini tanlash -->
+            <div class="flex items-center justify-between gap-4">
+                <span class="text-white/60">Oyoq juftliklari:</span>
+                <div class="flex gap-1 bg-black/50 p-1 rounded-lg border border-white/10">
+                    <button data-legs="3" class="leg-btn btn-toggle px-2 py-1 rounded text-[11px] hover:bg-white/10">3</button>
+                    <button data-legs="4" class="leg-btn btn-toggle px-2 py-1 rounded text-[11px] bg-white/20 text-white font-medium">4</button>
+                    <button data-legs="6" class="leg-btn btn-toggle px-2 py-1 rounded text-[11px] hover:bg-white/10">6</button>
+                </div>
+            </div>
+
+            <!-- Skelet qovurg'alarini ko'rsatish -->
+            <div class="flex items-center justify-between gap-4">
+                <span class="text-white/60">Qovurg'alar (Ribs):</span>
+                <button id="toggleRibs" class="btn-toggle px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-medium">
+                    Yoqilgan
+                </button>
+            </div>
+
+            <!-- Chayon qisqichlari / Dum uslubi -->
+            <div class="flex items-center justify-between gap-4">
+                <span class="text-white/60">Turi:</span>
+                <button id="toggleSpecies" class="btn-toggle px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px]">
+                    Kaltakesak / Chayon
+                </button>
+            </div>
+        </div>
+
+        <!-- Sozlamalar tugmasi -->
+        <button id="openControls" title="Sozlamalar" class="control-panel btn-toggle w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white shadow-lg">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+        </button>
+    </div>
+
+    <script>
+        /**
+         * Procedural Skeletal Creature (Scorpion / Lizard Cursor)
+         * Teskari kinematika (FABRIK / 2-Bone IK) va umurtqa zanjiri fizikasi asosida qurilgan.
+         */
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        // Kursor koordinatalari va holati
+        const Input = {
+            mouse: { x: width * 0.5, y: height * 0.5 },
+            lastMoveTime: Date.now(),
+            hasMoved: false
+        };
+
+        // Vizual sozlamalar
+        const Config = {
+            legPairs: 4,
+            showRibs: true,
+            scorpionMode: false // true bo'lsa oldingi oyoqlar qisqich (pincer) ko'rinishida bo'ladi
+        };
+
+        // Matematikal yordamchi funksiyalar
+        const MathUtils = {
+            dist: (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1),
+            lerp: (a, b, t) => a + (b - a) * t,
+            clamp: (val, min, max) => Math.max(min, Math.min(max, val)),
+            angleDiff: (a, b) => {
+                let diff = b - a;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                return diff;
+            }
+        };
+
+        /**
+         * Umurtqa bo'g'ini (Spine Segment)
+         */
+        class Segment {
+            constructor(x, y, length, radius, index) {
+                this.x = x;
+                this.y = y;
+                this.length = length;
+                this.radius = radius;
+                this.angle = 0;
+                this.index = index;
+            }
+
+            // Oldingi bo'g'inga ergashish (Kinematik zanjir)
+            follow(targetX, targetY, maxBendAngle = 0.55) {
+                const dx = targetX - this.x;
+                const dy = targetY - this.y;
+                let targetAngle = Math.atan2(dy, dx);
+
+                // Burchakni keskin sinishidan himoya qilish
+                const diff = MathUtils.angleDiff(this.angle, targetAngle);
+                if (Math.abs(diff) > maxBendAngle) {
+                    targetAngle = this.angle + Math.sign(diff) * maxBendAngle;
+                }
+
+                this.angle = targetAngle;
+                this.x = targetX - Math.cos(this.angle) * this.length;
+                this.y = targetY - Math.sin(this.angle) * this.length;
+            }
+        }
+
+        /**
+         * Oyoq tizimi (LimbSystem - Inverse Kinematics)
+         * Har bir oyoq son (femur), boldir (tibia) va panja (foot) dan iborat.
+         */
+        class Limb {
+            constructor(spineIndex, side, upperLen, lowerLen, idealAngleOffset, idealDist, isPincer = false) {
+                this.spineIndex = spineIndex; // Qaysi umurtqaga birikkan
+                this.side = side;             // -1 (chap) yoki 1 (o'ng)
+                this.upperLen = upperLen;
+                this.lowerLen = lowerLen;
+                this.idealAngleOffset = idealAngleOffset;
+                this.idealDist = idealDist;
+                this.isPincer = isPincer;
+
+                // Hozirgi panja koordinatasi (yerda turgan nuqta)
+                this.footX = 0;
+                this.footY = 0;
+
+                // Qadam tashlash animatsiyasi uchun o'zgaruvchilar
+                this.isStepping = false;
+                this.stepProgress = 0;
+                this.stepStartX = 0;
+                this.stepStartY = 0;
+                this.stepTargetX = 0;
+                this.stepTargetY = 0;
+                this.stepHeight = 0;
+
+                // Bo'g'inlar koordinatalari (chizish uchun)
+                this.hipX = 0;
+                this.hipY = 0;
+                this.kneeX = 0;
+                this.kneeY = 0;
+                this.initialized = false;
+            }
+
+            // Ideal panja pozitsiyasini hisoblash
+            getIdealFootPos(seg, spineAngle, velocityX, velocityY) {
+                const bodyAttachX = seg.x + Math.cos(spineAngle + Math.PI * 0.5 * this.side) * (seg.radius * 0.75);
+                const bodyAttachY = seg.y + Math.sin(spineAngle + Math.PI * 0.5 * this.side) * (seg.radius * 0.75);
+
+                const worldAngle = spineAngle + this.idealAngleOffset * this.side;
+                // Harakat yo'nalishiga qarab biroz oldinga mo'ljal olish
+                const leadX = velocityX * 2.2;
+                const leadY = velocityY * 2.2;
+
+                return {
+                    hipX: bodyAttachX,
+                    hipY: bodyAttachY,
+                    targetX: bodyAttachX + Math.cos(worldAngle) * this.idealDist + leadX,
+                    targetY: bodyAttachY + Math.sin(worldAngle) * this.idealDist + leadY
+                };
+            }
+
+            update(seg, spineAngle, velocityX, velocityY, oppositeLimbStepping) {
+                const pos = this.getIdealFootPos(seg, spineAngle, velocityX, velocityY);
+                this.hipX = pos.hipX;
+                this.hipY = pos.hipY;
+
+                if (!this.initialized) {
+                    this.footX = pos.targetX;
+                    this.footY = pos.targetY;
+                    this.initialized = true;
+                }
+
+                // Qisqichlar (Pincers) yerga tayanmaydi, havoda harakatlanadi
+                if (this.isPincer) {
+                    const wave = Math.sin(Date.now() * 0.004 + this.side) * 0.15;
+                    const targetX = this.hipX + Math.cos(spineAngle + (0.55 + wave) * this.side) * (this.upperLen + this.lowerLen * 0.85);
+                    const targetY = this.hipY + Math.sin(spineAngle + (0.55 + wave) * this.side) * (this.upperLen + this.lowerLen * 0.85);
+                    this.footX = MathUtils.lerp(this.footX, targetX, 0.25);
+                    this.footY = MathUtils.lerp(this.footY, targetY, 0.25);
+                    this.solveIK(spineAngle);
+                    return;
+                }
+
+                const distToIdeal = MathUtils.dist(this.footX, this.footY, pos.targetX, pos.targetY);
+                const maxReach = (this.upperLen + this.lowerLen) * 0.96;
+                const distFromHip = MathUtils.dist(this.hipX, this.hipY, this.footX, this.footY);
+
+                // Qadam tashlash sharti: agar panja ideal nuqtadan uzoqlashsa yoki oyoq haddan tashqari cho'zilsa
+                const stepThreshold = this.idealDist * 0.72;
+                if (!this.isStepping && (distToIdeal > stepThreshold || distFromHip > maxReach)) {
+                    // Qarshi tomondagi oyoq qadam tashlamayotgan bo'lsa yoki juda cho'zilib ketgan bo'lsa qadam boshlash
+                    if (!oppositeLimbStepping || distFromHip > maxReach) {
+                        this.isStepping = true;
+                        this.stepProgress = 0;
+                        this.stepStartX = this.footX;
+                        this.stepStartY = this.footY;
+                        // Qadamni ideal nuqtadan biroz oldinroqqa tashlash
+                        this.stepTargetX = pos.targetX + velocityX * 2.5;
+                        this.stepTargetY = pos.targetY + velocityY * 2.5;
+                    }
+                }
+
+                if (this.isStepping) {
+                    const speed = Math.hypot(velocityX, velocityY);
+                    const stepSpeed = MathUtils.clamp(0.14 + speed * 0.015, 0.14, 0.35);
+                    this.stepProgress += stepSpeed;
+
+                    if (this.stepProgress >= 1) {
+                        this.stepProgress = 1;
+                        this.isStepping = false;
+                        this.footX = this.stepTargetX;
+                        this.footY = this.stepTargetY;
+                        this.stepHeight = 0;
+                    } else {
+                        // Silliq parabola bo'ylab oyoq ko'tarib tashlash
+                        const t = this.stepProgress;
+                        const smoothT = t * t * (3 - 2 * t);
+                        this.footX = MathUtils.lerp(this.stepStartX, this.stepTargetX, smoothT);
+                        this.footY = MathUtils.lerp(this.stepStartY, this.stepTargetY, smoothT);
+                        this.stepHeight = Math.sin(t * Math.PI) * 6;
+                    }
+                }
+
+                this.solveIK(spineAngle);
+            }
+
+            // 2-bo'g'inli analitik Teskari Kinematika (Cosinuslar teoremasi)
+            solveIK(spineAngle) {
+                const dx = this.footX - this.hipX;
+                const dy = this.footY - this.hipY;
+                let dist = Math.hypot(dx, dy);
+
+                const maxDist = (this.upperLen + this.lowerLen) * 0.99;
+                const minDist = Math.abs(this.upperLen - this.lowerLen) + 2;
+                dist = MathUtils.clamp(dist, minDist, maxDist);
+
+                const baseAngle = Math.atan2(dy, dx);
+
+                // Cosinuslar teoremasi orqali tizza burchagini topish
+                const cosAngle = (this.upperLen * this.upperLen + dist * dist - this.lowerLen * this.lowerLen) / (2 * this.upperLen * dist);
+                const clampedCos = MathUtils.clamp(cosAngle, -1, 1);
+                const bendAngle = Math.acos(clampedCos);
+
+                // Tizza tashqariga/orqaga bukilishi kerak (tabiiy hasharot/sudraluvchi anatomiyasi)
+                const bendDirection = this.isPincer ? -this.side : -this.side;
+                const kneeAngle = baseAngle + bendAngle * bendDirection;
+
+                this.kneeX = this.hipX + Math.cos(kneeAngle) * this.upperLen;
+                this.kneeY = this.hipY + Math.sin(kneeAngle) * this.upperLen - this.stepHeight;
+            }
+
+            draw(ctx, spineAngle) {
+                // Yerdagi soya / tayanch nuqtasi (agar qadam tashlamayotgan bo'lsa)
+                if (!this.isStepping && !this.isPincer) {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+                    ctx.beginPath();
+                    ctx.arc(this.footX, this.footY, 2.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Son va boldir suyaklari
+                ctx.strokeStyle = this.isStepping ? 'rgba(255, 255, 255, 0.95)' : 'rgba(215, 220, 230, 0.78)';
+                ctx.lineWidth = this.isPincer ? 1.8 : 1.4;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                ctx.beginPath();
+                ctx.moveTo(this.hipX, this.hipY);
+                ctx.lineTo(this.kneeX, this.kneeY);
+                ctx.lineTo(this.footX, this.footY - this.stepHeight * 0.5);
+                ctx.stroke();
+
+                // Bo'g'in nuqtalari (Hip va Knee)
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(this.hipX, this.hipY, 1.8, 0, Math.PI * 2);
+                ctx.arc(this.kneeX, this.kneeY, 2.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Panja barmoqlari (Toes) yoki Chayon qisqichi (Pincer)
+                const footAngle = Math.atan2((this.footY - this.stepHeight * 0.5) - this.kneeY, this.footX - this.kneeX);
+                const fx = this.footX;
+                const fy = this.footY - this.stepHeight * 0.5;
+
+                if (this.isPincer) {
+                    // Chayon qisqichi chizish
+                    const pinch = 0.35 + Math.sin(Date.now() * 0.006) * 0.12;
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    // Yuqori qisqich
+                    ctx.moveTo(fx, fy);
+                    ctx.quadraticCurveTo(
+                        fx + Math.cos(footAngle - pinch) * 12,
+                        fy + Math.sin(footAngle - pinch) * 12,
+                        fx + Math.cos(footAngle + 0.05) * 20,
+                        fy + Math.sin(footAngle + 0.05) * 20
+                    );
+                    // Pastki qisqich
+                    ctx.moveTo(fx, fy);
+                    ctx.quadraticCurveTo(
+                        fx + Math.cos(footAngle + pinch) * 12,
+                        fy + Math.sin(footAngle + pinch) * 12,
+                        fx + Math.cos(footAngle - 0.05) * 20,
+                        fy + Math.sin(footAngle - 0.05) * 20
+                    );
+                    ctx.stroke();
+                } else {
+                    // 3 ta ingichka panja tirnoqlari (rasmdagi kabi)
+                    ctx.strokeStyle = 'rgba(220, 225, 235, 0.7)';
+                    ctx.lineWidth = 1;
+                    for (let t = -1; t <= 1; t++) {
+                        const toeAngle = footAngle + t * 0.42;
+                        const toeLen = t === 0 ? 7.5 : 5.5;
+                        ctx.beginPath();
+                        ctx.moveTo(fx, fy);
+                        ctx.lineTo(fx + Math.cos(toeAngle) * toeLen, fy + Math.sin(toeAngle) * toeLen);
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        /**
+         * Asosiy Skelet Jonivor (Creature)
+         */
+        class Creature {
+            constructor(startX, startY) {
+                this.headX = startX;
+                this.headY = startY;
+                this.headAngle = 0;
+                this.velX = 0;
+                this.velY = 0;
+
+                this.segments = [];
+                this.limbs = [];
+                this.initBody();
+            }
+
+            initBody() {
+                this.segments = [];
+                this.limbs = [];
+
+                // 38 ta umurtqa segmenti (boshidan dum uchigacha)
+                const totalSegments = 38;
+                let curX = this.headX;
+                let curY = this.headY;
+
+                for (let i = 0; i < totalSegments; i++) {
+                    const t = i / (totalSegments - 1);
+                    let radius;
+
+                    if (i === 0) {
+                        radius = 7; // Bosh qismi
+                    } else if (i < 4) {
+                        radius = 5 + i * 1.4; // Bo'yin kengayishi
+                    } else if (i < 17) {
+                        // Tana (Torso) qismi
+                        const torsoT = (i - 4) / 13;
+                        radius = 10.5 + Math.sin(torsoT * Math.PI) * 3.5;
+                    } else {
+                        // Dumga qarab ingichkalashish
+                        const tailT = (i - 17) / (totalSegments - 17);
+                        radius = Math.max(1.2, 10.5 * Math.pow(1 - tailT, 1.35));
+                    }
+
+                    const segLen = i < 18 ? 10.5 : Math.max(6.5, 10.5 - (i - 18) * 0.2);
+                    this.segments.push(new Segment(curX, curY, segLen, radius, i));
+                    curX -= segLen;
+                }
+
+                // Oyoqlarni tanaga joylashtirish
+                const pairs = Config.legPairs;
+                let legIndices = [];
+
+                if (pairs === 3) {
+                    legIndices = [5, 10, 15];
+                } else if (pairs === 4) {
+                    legIndices = [4, 8, 12, 16];
+                } else {
+                    legIndices = [3, 6, 9, 12, 15, 18];
+                }
+
+                legIndices.forEach((segIdx, pairOrder) => {
+                    const isFront = pairOrder === 0;
+                    const isHind = pairOrder === legIndices.length - 1;
+
+                    // Oldingi oyoqlar kaltaroq, orqa oyoqlar uzunroq
+                    const upperLen = isFront ? 24 : (isHind ? 32 : 28);
+                    const lowerLen = isFront ? 26 : (isHind ? 35 : 30);
+                    const idealAngle = isFront ? 0.85 : (isHind ? 1.85 : 1.35);
+                    const idealDist = (upperLen + lowerLen) * 0.68;
+
+                    const isPincer = isFront && Config.scorpionMode;
+
+                    // Chap (-1) va O'ng (1) oyoqlar
+                    const leftLimb = new Limb(segIdx, -1, upperLen, lowerLen, idealAngle, idealDist, isPincer);
+                    const rightLimb = new Limb(segIdx, 1, upperLen, lowerLen, idealAngle, idealDist, isPincer);
+
+                    this.limbs.push({ left: leftLimb, right: rightLimb });
+                });
+            }
+
+            update(targetX, targetY, time) {
+                // Sichqoncha to'xtab qolganda tabiiy nafas olish va yengil chayqalish
+                const idleDuration = Date.now() - Input.lastMoveTime;
+                let effTargetX = targetX;
+                let effTargetY = targetY;
+
+                if (idleDuration > 1500) {
+                    const idleFactor = Math.min(1, (idleDuration - 1500) / 2000);
+                    effTargetX += Math.cos(time * 0.0018) * 18 * idleFactor;
+                    effTargetY += Math.sin(time * 0.0024) * 18 * idleFactor;
+                }
+
+                const dx = effTargetX - this.headX;
+                const dy = effTargetY - this.headY;
+                const dist = Math.hypot(dx, dy);
+
+                // Bosh harakati (silliq tezlanish va burilish)
+                if (dist > 4) {
+                    const desiredAngle = Math.atan2(dy, dx);
+                    const diff = MathUtils.angleDiff(this.headAngle, desiredAngle);
+                    this.headAngle += diff * 0.16;
+
+                    const moveSpeed = Math.min(dist * 0.11, 11.5);
+                    // Yurish paytidagi ilonsimon (sinusoidal) tebranish
+                    const slither = Math.sin(time * 0.012) * Math.min(moveSpeed * 0.18, 1.4);
+                    const perpAngle = this.headAngle + Math.PI * 0.5;
+
+                    this.velX = Math.cos(this.headAngle) * moveSpeed + Math.cos(perpAngle) * slither;
+                    this.velY = Math.sin(this.headAngle) * moveSpeed + Math.sin(perpAngle) * slither;
+
+                    this.headX += this.velX;
+                    this.headY += this.velY;
+                } else {
+                    this.velX *= 0.85;
+                    this.velY *= 0.85;
+                }
+
+                // Birinchi segment boshga birikadi
+                this.segments[0].x = this.headX;
+                this.segments[0].y = this.headY;
+                this.segments[0].angle = this.headAngle;
+
+                // Qolgan barcha umurtqalar zanjir bo'lib ergashadi
+                for (let i = 1; i < this.segments.length; i++) {
+                    const prev = this.segments[i - 1];
+                    const curr = this.segments[i];
+
+                    // Dum qismida yengil tebranish effekti
+                    let tailWaveX = 0;
+                    let tailWaveY = 0;
+                    if (i > 18) {
+                        const waveAmp = (i - 18) * 0.035;
+                        const wave = Math.sin(time * 0.005 - i * 0.35) * waveAmp;
+                        tailWaveX = Math.cos(prev.angle + Math.PI * 0.5) * wave;
+                        tailWaveY = Math.sin(prev.angle + Math.PI * 0.5) * wave;
+                    }
+
+                    curr.follow(prev.x + tailWaveX, prev.y + tailWaveY, 0.38);
+                }
+
+                // Har bir oyoq juftligini yangilash
+                for (let pair of this.limbs) {
+                    const seg = this.segments[pair.left.spineIndex];
+                    if (!seg) continue;
+
+                    pair.left.update(seg, seg.angle, this.velX, this.velY, pair.right.isStepping);
+                    pair.right.update(seg, seg.angle, this.velX, this.velY, pair.left.isStepping);
+                }
+            }
+
+            draw(ctx) {
+                // 1. Oyoqlarni chizish (tananing ostida ko'rinishi uchun birinchi chiziladi)
+                for (let pair of this.limbs) {
+                    const seg = this.segments[pair.left.spineIndex];
+                    if (!seg) continue;
+                    pair.left.draw(ctx, seg.angle);
+                    pair.right.draw(ctx, seg.angle);
+                }
+
+                // 2. Umurtqa pog'onasi markaziy chizig'ini chizish
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(this.segments[0].x, this.segments[0].y);
+                for (let i = 1; i < this.segments.length; i++) {
+                    ctx.lineTo(this.segments[i].x, this.segments[i].y);
+                }
+                ctx.stroke();
+
+                // 3. Qovurg'alar (Ribs) va Umurtqa halqalarini chizish
+                for (let i = 1; i < this.segments.length; i++) {
+                    const seg = this.segments[i];
+                    const perpAngle = seg.angle + Math.PI * 0.5;
+                    const alpha = Math.max(0.25, 0.85 - (i / this.segments.length) * 0.55);
+
+                    // Umurtqa bo'g'in nuqtasi
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, i < 18 ? 1.8 : 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (Config.showRibs) {
+                        ctx.strokeStyle = `rgba(210, 218, 230, ${alpha * 0.85})`;
+                        ctx.lineWidth = i < 18 ? 1.25 : 0.95;
+
+                        // Tana qismida egilgan qovurg'alar, dumda esa V-simon suyak o'siqlari
+                        const ribLen = seg.radius * 1.15;
+                        const sweepBack = i < 18 ? 0.32 : 0.55;
+
+                        ctx.beginPath();
+                        // Chap qovurg'a
+                        const lx = seg.x + Math.cos(perpAngle - sweepBack) * ribLen;
+                        const ly = seg.y + Math.sin(perpAngle - sweepBack) * ribLen;
+                        ctx.moveTo(seg.x, seg.y);
+                        ctx.quadraticCurveTo(
+                            seg.x + Math.cos(perpAngle) * (ribLen * 0.65),
+                            seg.y + Math.sin(perpAngle) * (ribLen * 0.65),
+                            lx, ly
+                        );
+
+                        // O'ng qovurg'a
+                        const rx = seg.x + Math.cos(-perpAngle + sweepBack + Math.PI * 2) * ribLen;
+                        const ry = seg.y + Math.sin(-perpAngle + sweepBack + Math.PI * 2) * ribLen;
+                        ctx.moveTo(seg.x, seg.y);
+                        ctx.quadraticCurveTo(
+                            seg.x - Math.cos(perpAngle) * (ribLen * 0.65),
+                            seg.y - Math.sin(perpAngle) * (ribLen * 0.65),
+                            rx, ry
+                        );
+                        ctx.stroke();
+                    }
+                }
+
+                // 4. Bosh suyak (Skull) va Antennalar/Jag'larni chizish
+                this.drawHead(ctx);
+            }
+
+            drawHead(ctx) {
+                const head = this.segments[0];
+                const angle = this.headAngle;
+
+                ctx.save();
+                ctx.translate(head.x, head.y);
+                ctx.rotate(angle);
+
+                // Bosh suyagi konturi (Skull wireframe)
+                ctx.strokeStyle = '#ffffff';
+                ctx.fillStyle = '#000000';
+                ctx.lineWidth = 1.6;
+
+                ctx.beginPath();
+                ctx.moveTo(15, 0);          // Tumshuq uchi
+                ctx.lineTo(4, -7.5);        // Chap yonoq
+                ctx.lineTo(-7, -6);         // Bosh orqasi chap
+                ctx.lineTo(-5, 0);          // Bo'yin birikmasi
+                ctx.lineTo(-7, 6);          // Bosh orqasi o'ng
+                ctx.lineTo(4, 7.5);         // O'ng yonoq
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Ko'z bo'shliqlari (Eye sockets)
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(2, -3.5, 1.4, 0, Math.PI * 2);
+                ctx.arc(2, 3.5, 1.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Oldingi jag'lar / Mo'ylovchalar (Mandibles / Antennae)
+                const twitch = Math.sin(Date.now() * 0.008) * 0.1;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(13, -2);
+                ctx.quadraticCurveTo(19, -5 + twitch * 10, 22, -2);
+                ctx.moveTo(13, 2);
+                ctx.quadraticCurveTo(19, 5 - twitch * 10, 22, 2);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        // Jonivor obyektini yaratish
+        const creature = new Creature(width * 0.45, height * 0.5);
+
+        // Sichqoncha va Touch hodisalari
+        function updatePointer(x, y) {
+            Input.mouse.x = x;
+            Input.mouse.y = y;
+            Input.lastMoveTime = Date.now();
+            if (!Input.hasMoved) {
+                Input.hasMoved = true;
+                const hint = document.getElementById('hint');
+                if (hint) hint.style.opacity = '0';
+            }
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            updatePointer(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        // Ekran o'lchami o'zgarganda Canvasni moslashtirish
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        // UI Boshqaruv elementlari logikasi
+        const openControlsBtn = document.getElementById('openControls');
+        const closeControlsBtn = document.getElementById('closeControls');
+        const controlsBox = document.getElementById('controlsBox');
+        const toggleRibsBtn = document.getElementById('toggleRibs');
+        const toggleSpeciesBtn = document.getElementById('toggleSpecies');
+        const legBtns = document.querySelectorAll('.leg-btn');
+
+        openControlsBtn.addEventListener('click', () => {
+            controlsBox.classList.remove('hidden');
+            openControlsBtn.classList.add('hidden');
+        });
+
+        closeControlsBtn.addEventListener('click', () => {
+            controlsBox.classList.add('hidden');
+            openControlsBtn.classList.remove('hidden');
+        });
+
+        legBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                legBtns.forEach(b => {
+                    b.classList.remove('bg-white/20', 'text-white', 'font-medium');
+                    b.classList.add('hover:bg-white/10');
+                });
+                btn.classList.add('bg-white/20', 'text-white', 'font-medium');
+                btn.classList.remove('hover:bg-white/10');
+
+                Config.legPairs = parseInt(btn.getAttribute('data-legs'), 10);
+                creature.initBody();
+            });
+        });
+
+        toggleRibsBtn.addEventListener('click', () => {
+            Config.showRibs = !Config.showRibs;
+            toggleRibsBtn.textContent = Config.showRibs ? 'Yoqilgan' : "O'chirilgan";
+            toggleRibsBtn.className = Config.showRibs
+                ? 'btn-toggle px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-medium'
+                : 'btn-toggle px-2.5 py-1 rounded-lg bg-white/5 text-white/50 text-[11px]';
+        });
+
+        toggleSpeciesBtn.addEventListener('click', () => {
+            Config.scorpionMode = !Config.scorpionMode;
+            toggleSpeciesBtn.textContent = Config.scorpionMode ? 'Chayon (Qisqichli)' : 'Kaltakesak / Chayon';
+            toggleSpeciesBtn.className = Config.scorpionMode
+                ? 'btn-toggle px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-medium'
+                : 'btn-toggle px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px]';
+            creature.initBody();
+        });
+
+        // Asosiy 60fps animatsiya sikli
+        function animate(time) {
+            // To'liq qora fon
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, width, height);
+
+            // Kursor atrofida juda yengil nishon nuqtasi
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(Input.mouse.x, Input.mouse.y, 6, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Jonivor fizikasini yangilash va chizish
+            creature.update(Input.mouse.x, Input.mouse.y, time || 0);
+            creature.draw(ctx);
+
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = function () {
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
